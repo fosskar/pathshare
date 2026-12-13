@@ -4,20 +4,11 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"net/url"
 	"path/filepath"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/fosskar/pathshare/internal/paths"
 )
-
-type dirEntryView struct {
-	RelPath string
-	Href    string
-	Size    string
-}
 
 type pageData struct {
 	Token         string
@@ -31,7 +22,6 @@ type pageData struct {
 	ExpiresAt     string
 	Downloads     string
 	DownloadURL   string
-	Files         []dirEntryView
 }
 
 var previewTmpl = template.Must(template.New("preview").Parse(`<!doctype html>
@@ -66,7 +56,7 @@ var previewTmpl = template.Must(template.New("preview").Parse(`<!doctype html>
   }
   .card {
     width: 100%;
-    max-width: 640px;
+    max-width: 480px;
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -90,7 +80,7 @@ var previewTmpl = template.Must(template.New("preview").Parse(`<!doctype html>
   .meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
+    gap: 14px;
     color: var(--muted);
     font-size: 13px;
     margin-bottom: 22px;
@@ -123,21 +113,6 @@ var previewTmpl = template.Must(template.New("preview").Parse(`<!doctype html>
     font-size: 13px;
     margin-top: 10px;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    margin-top: 22px;
-    font-size: 14px;
-  }
-  th, td {
-    text-align: left;
-    padding: 8px 6px;
-    border-top: 1px solid var(--border);
-  }
-  th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; }
-  td.sz { text-align: right; color: var(--muted); white-space: nowrap; }
-  td a { color: var(--text); text-decoration: none; word-break: break-word; }
-  td a:hover { color: var(--accent-hover); text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -153,7 +128,7 @@ var previewTmpl = template.Must(template.New("preview").Parse(`<!doctype html>
         <div class="err">Incorrect password.</div>
       {{end}}
     {{else}}
-      <div class="badge">{{if .IsDir}}Folder{{else}}File{{end}}</div>
+      <div class="badge">{{if .IsDir}}Folder (.zip){{else}}File{{end}}</div>
       <h1>{{.Name}}</h1>
       <div class="meta">
         <span>Size: {{.Size}}</span>
@@ -161,20 +136,7 @@ var previewTmpl = template.Must(template.New("preview").Parse(`<!doctype html>
         <span title="{{.ExpiresAt}}">Expires in {{.ExpiresIn}}</span>
         {{if .Downloads}}<span>Downloads: {{.Downloads}}</span>{{end}}
       </div>
-      <a class="btn" href="{{.DownloadURL}}">{{if .IsDir}}Download all (.zip){{else}}Download{{end}}</a>
-      {{if .Files}}
-        <table>
-          <thead><tr><th>File</th><th style="text-align:right">Size</th></tr></thead>
-          <tbody>
-            {{range .Files}}
-              <tr>
-                <td><a href="{{.Href}}">{{.RelPath}}</a></td>
-                <td class="sz">{{.Size}}</td>
-              </tr>
-            {{end}}
-          </tbody>
-        </table>
-      {{end}}
+      <a class="btn" href="{{.DownloadURL}}">{{if .IsDir}}Download (.zip){{else}}Download{{end}}</a>
     {{end}}
   </main>
 </body>
@@ -194,10 +156,10 @@ func formatBytes(n int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
-func (s *Server) listDirEntries(dirPath, token string) ([]dirEntryView, int64) {
+func (s *Server) dirStats(dirPath string) (int, int64) {
 	var (
-		entries []dirEntryView
-		total   int64
+		count int
+		total int64
 	)
 	_ = filepath.WalkDir(dirPath, func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil || d.IsDir() {
@@ -207,27 +169,11 @@ func (s *Server) listDirEntries(dirPath, token string) ([]dirEntryView, int64) {
 		if err != nil || !info.Mode().IsRegular() {
 			return nil
 		}
-		rel, err := filepath.Rel(dirPath, p)
-		if err != nil {
-			return nil
-		}
-		slashRel := filepath.ToSlash(rel)
-		parts := strings.Split(slashRel, "/")
-		for i, part := range parts {
-			parts[i] = url.PathEscape(part)
-		}
+		count++
 		total += info.Size()
-		entries = append(entries, dirEntryView{
-			RelPath: slashRel,
-			Href:    "/s/" + token + "/file/" + strings.Join(parts, "/"),
-			Size:    formatBytes(info.Size()),
-		})
 		return nil
 	})
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].RelPath < entries[j].RelPath
-	})
-	return entries, total
+	return count, total
 }
 
 func formatExpiresAt(t time.Time) string {

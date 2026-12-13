@@ -198,7 +198,7 @@ func TestPasswordProtectedPreviewCookieBasicAuthAndRevoke(t *testing.T) {
 	}
 }
 
-func TestDirectoryPreviewZipAndPerFileDownload(t *testing.T) {
+func TestDirectoryParcelPreviewAndZip(t *testing.T) {
 	srv, mediaDir, outsideDir := setupTestServer(t)
 	albumDir := filepath.Join(mediaDir, "album")
 	if err := os.MkdirAll(albumDir, 0o755); err != nil {
@@ -219,30 +219,26 @@ func TestDirectoryPreviewZipAndPerFileDownload(t *testing.T) {
 	pub := srv.PublicHandler()
 
 	link := createLink(t, admin, CreateLinkRequest{
-		Path: albumDir,
-		TTL:  "1h",
+		Path:         albumDir,
+		TTL:          "1h",
+		MaxDownloads: 1,
 	})
 
-	// Preview lists 01.mp3 and omits the escaping symlink.
+	// Parcel card shows folder name and allowed file count without listing individual paths.
 	w := httptest.NewRecorder()
 	pub.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/s/"+link.Token, nil))
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "01.mp3") || strings.Contains(w.Body.String(), "leak.txt") {
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "album") || !strings.Contains(w.Body.String(), "Files: 1") || strings.Contains(w.Body.String(), "01.mp3") {
 		t.Fatalf("dir preview unexpected: status=%d body=%q", w.Code, w.Body.String())
 	}
 
-	// Individual file download works and blocks symlink escape.
+	// Subpath traversal is disabled.
 	w = httptest.NewRecorder()
 	pub.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/s/"+link.Token+"/file/01.mp3", nil))
-	if w.Code != http.StatusOK || w.Body.String() != "track1" {
-		t.Fatalf("per-file download status=%d body=%q", w.Code, w.Body.String())
-	}
-	w = httptest.NewRecorder()
-	pub.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/s/"+link.Token+"/file/leak.txt", nil))
 	if w.Code != http.StatusNotFound {
-		t.Fatalf("expected 404 for escaping symlink, got %d", w.Code)
+		t.Fatalf("expected 404 for subpath traversal, got %d", w.Code)
 	}
 
-	// Zip download contains only 01.mp3.
+	// Zip download contains only 01.mp3 and consumes the single allowed download.
 	w = httptest.NewRecorder()
 	pub.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/s/"+link.Token+"/download", nil))
 	if w.Code != http.StatusOK {

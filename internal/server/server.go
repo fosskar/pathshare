@@ -84,8 +84,6 @@ func (s *Server) PublicHandler() http.Handler {
 	mux.HandleFunc("POST /s/{token}", s.handleUnlock)
 	mux.HandleFunc("GET /s/{token}/download", s.handleDownload)
 	mux.HandleFunc("HEAD /s/{token}/download", s.handleDownload)
-	mux.HandleFunc("GET /s/{token}/file/{relpath...}", s.handleDirFileDownload)
-	mux.HandleFunc("HEAD /s/{token}/file/{relpath...}", s.handleDirFileDownload)
 	mux.HandleFunc("/", http.NotFound)
 	return mux
 }
@@ -156,9 +154,8 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		data.Downloads = fmt.Sprintf("%d remaining (of %d)", remaining, link.MaxDownloads)
 	}
 	if info.IsDir() {
-		files, total := s.listDirEntries(resolved, link.Token)
-		data.Files = files
-		data.FileCount = len(files)
+		count, total := s.dirStats(resolved)
+		data.FileCount = count
 		data.Size = formatBytes(total)
 	} else {
 		data.Size = formatBytes(info.Size())
@@ -254,48 +251,6 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 
 	if info.IsDir() {
 		s.serveDirZip(w, r, resolved, info.Name())
-		return
-	}
-	s.serveFile(w, r, resolved, info)
-}
-
-func (s *Server) handleDirFileDownload(w http.ResponseWriter, r *http.Request) {
-	now := time.Now().UTC()
-	token := r.PathValue("token")
-	rel := r.PathValue("relpath")
-	if rel == "" {
-		http.NotFound(w, r)
-		return
-	}
-	link, ok := s.authorizeLink(w, r, token, now)
-	if !ok {
-		return
-	}
-	if !link.IsDir {
-		http.NotFound(w, r)
-		return
-	}
-
-	dirResolved, dirInfo, err := paths.ResolveAllowed(link.Path, s.Roots)
-	if err != nil || !dirInfo.IsDir() {
-		http.NotFound(w, r)
-		return
-	}
-
-	candidate := filepath.Join(dirResolved, filepath.FromSlash(rel))
-	// target must stay inside both the shared directory and configured roots
-	resolved, info, err := paths.ResolveAllowed(candidate, []string{dirResolved})
-	if err != nil || !info.Mode().IsRegular() {
-		http.NotFound(w, r)
-		return
-	}
-	if _, _, err := paths.ResolveAllowed(resolved, s.Roots); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-
-	setSecurityHeaders(w)
-	if !s.consumeIfInitialGET(w, r, token, now) {
 		return
 	}
 	s.serveFile(w, r, resolved, info)

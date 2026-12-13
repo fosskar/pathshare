@@ -20,7 +20,7 @@ k8Qp3vN2mR9xL4wZ1tY6aA  6d23h    0    yes   /tank/media/books/audiobooks/dune/  
 m2Xz9bC4vN7qW1eR5tY8uI  23h58m   1/3  -     /tank/media/movies/example.mkv
 ```
 
-Opening `https://share.example.com/s/<token>` in a browser shows a dark-mode download page with the filename, size, remaining time, and remaining downloads (or a password prompt when `--password` was used). For shared directories, recipients can fetch individual files or download the whole folder as a streamed `.zip`. Command-line clients can download directly with `curl -fLO https://share.example.com/s/<token>/download` (plus `-u :password` for password-protected links).
+Opening `https://share.example.com/s/<token>` in a browser renders a compact download card with the name, total size, file count (for folders), remaining time, and remaining downloads, or a password prompt when `--password` was used. Folders stream as one `.zip` archive without directory browsing. Command-line clients can download directly with `curl -fLO https://share.example.com/s/<token>/download` (plus `-u :password` for password-protected links).
 
 ## NixOS
 
@@ -73,9 +73,9 @@ docker compose exec pathshare pathshare add /data/movies/example.mkv --ttl 24h
 
 ## Design and security model
 
-- Separated public and admin surfaces: the TCP HTTP listener serves only `GET /healthz`, `GET/POST /s/{token}`, `GET/HEAD /s/{token}/download`, and `GET/HEAD /s/{token}/file/{relpath...}`. Uploads, directory browsing outside active 128-bit tokens, and web administration are absent from the TCP listener. Link creation, listing, revocation, and pruning listen exclusively on the local Unix socket (`/run/pathshare/pathshare.sock`).
+- Separated public and admin surfaces: the TCP HTTP listener serves only `GET /healthz`, `GET/POST /s/{token}`, and `GET/HEAD /s/{token}/download`. Uploads, directory browsing, and web administration are absent from the TCP listener. Link creation, listing, revocation, and pruning listen exclusively on the local Unix socket (`/run/pathshare/pathshare.sock`).
 - Symlink containment on creation and access: `allowRoots` and target paths are resolved with `filepath.EvalSymlinks` when `pathshare add` runs and again on every HTTP download or directory walk, blocking symlinks added after link creation that point outside `allowRoots`. Only regular files and directories are served.
-- Range-aware download counting: `HEAD` requests, preview page loads, and mid-stream HTTP `Range` requests (byte offset > 0) do not increment `downloads`, so video scrubbing and interrupted transfers do not burn `--max-downloads`. Each individual file fetched from a shared directory counts as one download against `--max-downloads`.
+- Range-aware download counting: `HEAD` requests, preview page loads, and mid-stream HTTP `Range` requests (byte offset > 0) do not increment `downloads`, so video scrubbing and interrupted transfers do not burn `--max-downloads`.
 - Atomic state without CGO: link records and `bcrypt` password hashes are stored in `/var/lib/pathshare/links.json` (`0600`) via temp-file `fsync` and atomic `rename`. Restarting the daemon rotates the HMAC key kept in memory for auth cookies, requiring unlocked browser sessions to re-enter the link password while preserving links and counters.
 
 ## Configuration
