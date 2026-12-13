@@ -1,0 +1,26 @@
+services:
+  pathshare:
+    image: ${PATHSHARE_IMAGE:-ghcr.io/fosskar/pathshare}:${PATHSHARE_TAG:-0.1.0}
+    user: "1000:1000"
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      PATHSHARE_LISTEN: 0.0.0.0:8090
+      PATHSHARE_PUBLIC_URL: ${PATHSHARE_PUBLIC_URL:?set PATHSHARE_PUBLIC_URL in .env}
+      PATHSHARE_ALLOW_ROOTS: /data
+      PATHSHARE_STATE: /var/lib/pathshare/links.json
+      PATHSHARE_SOCKET: /run/pathshare/pathshare.sock
+    volumes:
+      - ${PATHSHARE_MEDIA_DIR:?set PATHSHARE_MEDIA_DIR in .env}:/data:ro
+      - pathshare-state:/var/lib/pathshare
+    read_only: true
+    tmpfs:
+      - /run/pathshare:size=16m,uid=1000,gid=1000,mode=0750
+      - /tmp:size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+volumes:
+  pathshare-state:
