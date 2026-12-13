@@ -5,7 +5,7 @@
 buildGoModule {
   pname = "pathshare";
   # single source of truth for releases; nix/effects.nix and release.yml read it
-  version = "0.1.1";
+  version = "0.1.2";
 
   src = lib.fileset.toSource {
     root = ../.;

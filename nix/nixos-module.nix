@@ -41,7 +41,7 @@ in
     group = lib.mkOption {
       type = lib.types.str;
       default = "pathshare";
-      description = "Group owning /run/pathshare/pathshare.sock so members can run pathshare add without sudo.";
+      description = "Group owning /run/pathshare/pathshare.sock so members can create links without sudo.";
     };
 
     autoPrune = {

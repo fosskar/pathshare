@@ -41,8 +41,6 @@ func Run(args []string) int {
 	switch args[0] {
 	case "serve":
 		err = cmdServe(args[1:])
-	case "add", "share":
-		err = cmdAdd(args[1:])
 	case "list", "ls":
 		err = cmdList(args[1:])
 	case "revoke", "rm":
@@ -53,9 +51,7 @@ func Run(args []string) int {
 		usage()
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", args[0])
-		usage()
-		return 2
+		err = cmdShare(args)
 	}
 
 	if err != nil {
@@ -69,13 +65,13 @@ func usage() {
 	fmt.Fprint(os.Stderr, `pathshare - temporary download links for local files and directories
 
 Usage:
-  pathshare serve   [--listen 0.0.0.0:8090] [--socket /run/pathshare/pathshare.sock]
-                    [--state /var/lib/pathshare/links.json] --public-url https://share.example.com
-                    --allow-root /tank/media [--allow-root ...]
-  pathshare add     <path> [--ttl 24h] [--max-downloads 0] [--password] [--note "..."] [--json]
+  pathshare <path>  [--ttl 24h] [--max-downloads 0] [--password] [--note "..."] [--json]
   pathshare list    [--all] [--json]
   pathshare revoke  <token-or-prefix>
   pathshare prune
+  pathshare serve   [--listen 0.0.0.0:8090] [--socket /run/pathshare/pathshare.sock]
+                    [--state /var/lib/pathshare/links.json] --public-url https://share.example.com
+                    --allow-root /tank/media [--allow-root ...]
 `)
 }
 
@@ -253,8 +249,8 @@ func doAPI(socketPath, method, path string, body any, out any) error {
 	return nil
 }
 
-func cmdAdd(args []string) error {
-	fs := flag.NewFlagSet("add", flag.ContinueOnError)
+func cmdShare(args []string) error {
+	fs := flag.NewFlagSet("pathshare", flag.ContinueOnError)
 	socketPath := fs.String("socket", envOr("PATHSHARE_SOCKET", defaultSocket), "admin Unix socket path")
 	ttl := fs.String("ttl", "24h", "link lifetime (such as 30m, 24h, 7d)")
 	maxDownloads := fs.Int("max-downloads", 0, "maximum download count (0 = unlimited)")
@@ -263,7 +259,7 @@ func cmdAdd(args []string) error {
 	note := fs.String("note", "", "optional note for list output")
 	asJSON := fs.Bool("json", false, "output JSON")
 
-	// allow flags after positional path (pathshare add /tank/media/foo.mkv --ttl 48h)
+	// allow flags after positional path (pathshare /tank/media/foo.mkv --ttl 48h)
 	reordered := reorderFlags(args, map[string]bool{
 		"socket":        true,
 		"ttl":           true,
@@ -274,7 +270,7 @@ func cmdAdd(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: pathshare add <path> [--ttl 24h] [--max-downloads 0] [--password] [--note ...]")
+		return errors.New("usage: pathshare <path> [--ttl 24h] [--max-downloads 0] [--password] [--note ...]")
 	}
 
 	absPath, err := filepath.Abs(fs.Arg(0))

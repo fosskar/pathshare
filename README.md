@@ -5,8 +5,8 @@
 ## Usage
 
 ```bash
-pathshare add /tank/media/movies/example.mkv --ttl 24h --max-downloads 3
-pathshare add /tank/media/books/audiobooks/dune --ttl 7d --password --note "brother"
+pathshare /tank/media/movies/example.mkv --ttl 24h --max-downloads 3
+pathshare /tank/media/books/audiobooks/dune --ttl 7d --password --note "brother"
 pathshare list
 pathshare revoke <token-or-prefix>
 pathshare prune
@@ -68,13 +68,13 @@ Multi-architecture OCI images (`amd64` and `arm64`) are published to `ghcr.io/fo
 
 ```bash
 PATHSHARE_PUBLIC_URL=https://share.example.com PATHSHARE_MEDIA_DIR=/tank/media docker compose up -d
-docker compose exec pathshare pathshare add /data/movies/example.mkv --ttl 24h
+docker compose exec pathshare pathshare /data/movies/example.mkv --ttl 24h
 ```
 
 ## Design and security model
 
 - Separated public and admin surfaces: the TCP HTTP listener serves only `GET /healthz`, `GET/POST /s/{token}`, and `GET/HEAD /s/{token}/download`. Uploads, directory browsing, and web administration are absent from the TCP listener. Link creation, listing, revocation, and pruning listen exclusively on the local Unix socket (`/run/pathshare/pathshare.sock`).
-- Symlink containment on creation and access: `allowRoots` and target paths are resolved with `filepath.EvalSymlinks` when `pathshare add` runs and again on every HTTP download or directory walk, blocking symlinks added after link creation that point outside `allowRoots`. Only regular files and directories are served.
+- Symlink containment on creation and access: `allowRoots` and target paths are resolved with `filepath.EvalSymlinks` when `pathshare <path>` runs and again on every HTTP download or directory walk, blocking symlinks added after link creation that point outside `allowRoots`. Only regular files and directories are served.
 - Range-aware download counting: `HEAD` requests, preview page loads, and mid-stream HTTP `Range` requests (byte offset > 0) do not increment `downloads`, so video scrubbing and interrupted transfers do not burn `--max-downloads`.
 - Atomic state without CGO: link records and `bcrypt` password hashes are stored in `/var/lib/pathshare/links.json` (`0600`) via temp-file `fsync` and atomic `rename`. Restarting the daemon rotates the HMAC key kept in memory for auth cookies, requiring unlocked browser sessions to re-enter the link password while preserving links and counters.
 
